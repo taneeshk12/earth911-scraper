@@ -1,39 +1,41 @@
-# ♻️ LLM-Based Recycling Facility Scraper
+# ♻️ Earth911 Recycling Facility Scraper
 
-This project scrapes recycling center data from [Earth911](https://search.earth911.com/) and uses an LLM (via Groq API) to cleanly structure the data into JSON format, categorized by accepted materials.
+Scrapes recycling facilities from [Earth911](https://search.earth911.com/) and uses an LLM to turn their messy "materials accepted" lists into clean, structured JSON that follows a fixed material taxonomy.
 
----
+**Selenium + BeautifulSoup → CSV → LangChain + Groq (Llama 3.1 8B) → JSON**
 
-## 🧾 Files & Their Roles
-
-| File Name              | Purpose |
-|------------------------|---------|
-| `scraper.py & facility_scraper` | Scrapes facility links from Earth911's search result page using Selenium + BeautifulSoup |
-| `facility_links.csv`  | Contains collected facility links from the search result |
-| `facility_details.csv`| Full facility info including address, phone, accepted materials |
-| `llm_scraper.py`       | Uses LangChain + Groq API to classify materials and generate clean JSON |
-| `final_structured.json` | Output file formatted according to the required material taxonomy |
-| `.env`                | Stores your GROQ_API_KEY securely (not uploaded to GitHub) |
+The included run collects the 10 facilities that accept **electronics** within 100 miles of ZIP 10001 (New York City). The output is in [`final_structured.json`](final_structured.json).
 
 ---
 
-## ✅ Submission Instructions (Simplified & Clear)
+## How it works
 
+| Step | Script | Output |
+|---|---|---|
+| 1. Collect facility links from the search results page | [`scraper.py`](scraper.py) | `facility_links.csv` |
+| 2. Open each facility page and extract name, address, last update and materials | [`facility_extractor.py`](facility_extractor.py) | `facility_details.csv` |
+| 3. Classify each facility's materials into the taxonomy with an LLM | [`llm_scraper.py`](llm_scraper.py) | `final_structured.json` |
 
+Earth911 renders its results with JavaScript, so steps 1 and 2 use Selenium to load the full page before BeautifulSoup parses it.
 
-### 1. Briefly Explain How You Used the LLM
-- **How you guided the LLM to classify the materials**  
-  I provided a predefined taxonomy of material categories (like Electronics, Batteries, etc.) and clear examples of acceptable items. Each facility’s information (name, address, materials) was converted into a structured prompt asking the LLM to classify materials accordingly.
+### Using the LLM for classification
 
-- **How your LangChain pipeline works**  
-  I used LangChain’s `PromptTemplate` and `ChatGroq` integration. For each facility, a structured prompt was created and sent to Groq's LLM, which returned standardized JSON data.
+Material names on Earth911 are inconsistent ("Computers, Laptops, Tablets", "Li-ion batteries", …). Instead of keyword rules, `llm_scraper.py` sends each facility to Llama 3.1 8B (via Groq) with a LangChain `PromptTemplate` that contains:
 
-### 2. Handling Edge Cases
-- **Missing or inconsistent data**: The scraper skips empty fields gracefully to avoid crashes.
-- **Map-only or JS-loaded content**: Selenium ensures fully rendered content is captured.
-- **Vague material names**: LLM intelligently matches them to correct taxonomy items without manual keyword matching.
-- 
-## 🧠 Example Output Format
+- the fixed list of material categories (Electronics, Batteries, Textiles & Clothing, …) with example items for each, and
+- the facility's raw name, address and materials,
+
+and asks for JSON in the output schema below.
+
+### Edge cases
+
+- **Missing fields** (e.g. no street address) are left empty instead of stopping the run.
+- **JavaScript-loaded content** is handled by waiting for Selenium to render the page.
+- **Vague or unusual material names** are mapped to the closest taxonomy item by the LLM.
+
+---
+
+## Output format
 
 ```json
 [
@@ -49,3 +51,25 @@ This project scrapes recycling center data from [Earth911](https://search.earth9
     ]
   }
 ]
+```
+
+---
+
+## Run it
+
+Requires Python 3.10+, Chrome and a free [Groq API key](https://console.groq.com/).
+
+```bash
+pip install -r requirements.txt
+echo "GROQ_API_KEY=your_key_here" > .env
+
+python scraper.py              # → facility_links.csv
+python facility_extractor.py   # → facility_details.csv
+python llm_scraper.py          # → final_structured.json
+```
+
+To scrape a different material or area, change the `what=` and `where=` parameters of the URL in `scraper.py`.
+
+## Stack
+
+`Python` `Selenium` `BeautifulSoup` `LangChain` `Groq` `Llama 3.1`
